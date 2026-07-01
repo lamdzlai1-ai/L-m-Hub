@@ -1,0 +1,209 @@
+-- Xóa giao diện cũ nếu có
+if game.CoreGui:FindFirstChild("MiniDigFullHub_Fixed") then
+    game.CoreGui.MiniDigFullHub_Fixed:Destroy()
+end
+
+-- 1. TẠO GIAO DIỆN CHÍNH
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "MiniDigFullHub_Fixed"
+ScreenGui.Parent = game.CoreGui
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 200, 0, 215)
+MainFrame.Position = UDim2.new(0.05, 0, 0.3, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
+
+-- NÚT ẨN GIAO DIỆN (TOGGLE)
+local HideButton = Instance.new("TextButton")
+HideButton.Size = UDim2.new(0, 40, 0, 20)
+HideButton.Position = UDim2.new(0.8, 0, 0, 5)
+HideButton.BackgroundColor3 = Color3.fromRGB(100, 100, 100)
+HideButton.Text = "Ẩn"
+HideButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+HideButton.Font = Enum.Font.SourceSansBold
+HideButton.Parent = MainFrame
+Instance.new("UICorner", HideButton).CornerRadius = UDim.new(0, 5)
+
+local ShowButton = Instance.new("TextButton")
+ShowButton.Size = UDim2.new(0, 50, 0, 50)
+ShowButton.Position = UDim2.new(0, 10, 0, 10)
+ShowButton.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+ShowButton.Text = "Mở"
+ShowButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+ShowButton.Visible = false
+ShowButton.Parent = ScreenGui
+Instance.new("UICorner", ShowButton).CornerRadius = UDim.new(0, 25)
+
+HideButton.MouseButton1Click:Connect(function() MainFrame.Visible = false; ShowButton.Visible = true end)
+ShowButton.MouseButton1Click:Connect(function() MainFrame.Visible = true; ShowButton.Visible = false end)
+
+-- CÁC Ô NHẬP VÀ NÚT BẤM
+local DigTextBox = Instance.new("TextBox", MainFrame)
+DigTextBox.Size = UDim2.new(0, 180, 0, 25); DigTextBox.Position = UDim2.new(0, 10, 0, 30); DigTextBox.Text = "3"
+local FlyTextBox = Instance.new("TextBox", MainFrame)
+FlyTextBox.Size = UDim2.new(0, 180, 0, 25); FlyTextBox.Position = UDim2.new(0, 10, 0, 60); FlyTextBox.Text = "5"
+
+local DigButton = Instance.new("TextButton", MainFrame)
+DigButton.Size = UDim2.new(0, 180, 0, 35); DigButton.Position = UDim2.new(0, 10, 0, 95); DigButton.Text = "Chui Xuống (Spd+Jump)"
+local FlyButton = Instance.new("TextButton", MainFrame)
+FlyButton.Size = UDim2.new(0, 180, 0, 35); FlyButton.Position = UDim2.new(0, 10, 0, 135); FlyButton.Text = "Bay Lên (Spd+Jump)"
+local ReturnButton = Instance.new("TextButton", MainFrame)
+ReturnButton.Size = UDim2.new(0, 180, 0, 35); ReturnButton.Position = UDim2.new(0, 10, 0, 175); ReturnButton.Text = "Nhập Xác Trở Lại"
+
+-- 2. LOGIC ĐỒNG BỘ ĐÃ KHẮC PHỤC LỖI DI CHUYỂN
+local ghost = nil
+local controlConnection = nil
+local infJumpConnection = nil
+local noclipConnection = nil
+local stateActive = false
+local originalSpeed = 16
+local originalTransparencies = {}
+
+local function activateGhostMode(char, humanoid, camera)
+    stateActive = true
+    originalSpeed = humanoid.WalkSpeed
+    
+    -- Sao chép bóng mờ
+    char.Archivable = true
+    ghost = char:Clone()
+    char.Archivable = false
+    
+    for _, part in ipairs(ghost:GetDescendants()) do
+        if part:IsA("BaseScript") or part:IsA("LocalScript") then
+            part:Destroy()
+        elseif part:IsA("BasePart") then
+            part.CanCollide = false
+            if part.Name ~= "HumanoidRootPart" then
+                part.Transparency = 0.5
+                part.Color = Color3.fromRGB(0, 255, 255)
+            end
+        end
+    end
+    ghost.Parent = workspace
+    
+    local ghostHumanoid = ghost:FindFirstChildOfClass("Humanoid")
+    if ghostHumanoid then
+        ghostHumanoid.WalkSpeed = 30
+        ghostHumanoid.PlatformStand = false -- FIX: Đảm bảo bóng mờ đứng vững để chạy được
+    end
+    
+    -- Đổi camera sang bóng mờ
+    camera.CameraSubject = ghostHumanoid
+    camera.CameraType = Enum.CameraType.Custom
+    
+    -- Tàng hình nhân vật thật
+    table.clear(originalTransparencies)
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") or part:IsA("Decal") then
+            originalTransparencies[part] = part.Transparency
+            part.Transparency = 1
+        end
+    end
+    
+    -- FIX LỖI KHÔNG DI CHUYỂN KHI BẬT: Giữ PlatformStand của người thật tự do để truyền MoveDirection liên tục
+    humanoid.PlatformStand = false
+    
+    -- Vô hạn nhảy cho bóng mờ
+    infJumpConnection = game:GetService("UserInputService").JumpRequest:Connect(function()
+        if ghostHumanoid then
+            ghostHumanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+        end
+    end)
+end
+
+-- SỰ KIỆN CHUI XUỐNG ĐẤT
+DigButton.MouseButton1Click:Connect(function()
+    if stateActive then return end
+    local lp = game.Players.LocalPlayer
+    local char = lp.Character
+    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+    
+    local humanoid = char:FindFirstChildOfClass("Humanoid")
+    local studsDown = (tonumber(DigTextBox.Text) or 3) * 4
+    
+    activateGhostMode(char, humanoid, workspace.CurrentCamera)
+    local ghostHRP = ghost:FindFirstChild("HumanoidRootPart")
+    local ghostHumanoid = ghost:FindFirstChildOfClass("Humanoid")
+    
+    controlConnection = game:GetService("RunService").RenderStepped:Connect(function()
+        if ghostHRP and char:FindFirstChild("HumanoidRootPart") and ghostHumanoid then
+            -- Đồng bộ vị trí kéo người thật đi theo bên dưới đất
+            char.HumanoidRootPart.CFrame = CFrame.new(ghostHRP.Position.X, ghostHRP.Position.Y - studsDown, ghostHRP.Position.Z) * CFrame.Angles(0, math.rad(ghostHRP.Orientation.Y), 0)
+            char.HumanoidRootPart.Velocity = Vector3.new(0,0,0)
+            
+            -- Ép phím di chuyển mượt mà liên tục sang cho bóng mờ
+            ghostHumanoid:Move(humanoid.MoveDirection, false)
+        end
+    end)
+    
+    noclipConnection = game:GetService("RunService").Stepped:Connect(function()
+        for _, bp in ipairs(char:GetChildren()) do if bp:IsA("BasePart") then bp.CanCollide = false end end
+    end)
+end)
+
+-- SỰ KIỆN BAY LÊN TRỜI
+FlyButton.MouseButton1Click:Connect(function()
+    if stateActive then return end
+    local lp = game.Players.LocalPlayer
+    local char = lp.Character
+    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+    
+    local humanoid = char:FindFirstChildOfClass("Humanoid")
+    local studsUp = (tonumber(FlyTextBox.Text) or 5) * 4
+    
+    activateGhostMode(char, humanoid, workspace.CurrentCamera)
+    local ghostHRP = ghost:FindFirstChild("HumanoidRootPart")
+    local ghostHumanoid = ghost:FindFirstChildOfClass("Humanoid")
+    
+    controlConnection = game:GetService("RunService").RenderStepped:Connect(function()
+        if ghostHRP and char:FindFirstChild("HumanoidRootPart") and ghostHumanoid then
+            -- Đồng bộ vị trí kéo người thật đi theo trên trời
+            char.HumanoidRootPart.CFrame = CFrame.new(ghostHRP.Position.X, ghostHRP.Position.Y + studsUp, ghostHRP.Position.Z) * CFrame.Angles(0, math.rad(ghostHRP.Orientation.Y), 0)
+            char.HumanoidRootPart.Velocity = Vector3.new(0,0,0)
+            
+            ghostHumanoid:Move(humanoid.MoveDirection, false)
+        end
+    end)
+end)
+
+-- SỰ KIỆN TRỞ LẠI MẶT ĐẤT (FIX LỖI KẸT DI CHUYỂN KHI TẮT)
+ReturnButton.MouseButton1Click:Connect(function()
+    if not stateActive then return end
+    stateActive = false
+    
+    local lp = game.Players.LocalPlayer
+    local char = lp.Character
+    local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+    
+    if controlConnection then controlConnection:Disconnect() controlConnection = nil end
+    if infJumpConnection then infJumpConnection:Disconnect() infJumpConnection = nil end
+    if noclipConnection then noclipConnection:Disconnect() noclipConnection = nil end
+    
+    if ghost and char and char:FindFirstChild("HumanoidRootPart") then 
+        -- Đưa người thật về ngay vị trí bóng mờ đứng cuối cùng
+        char.HumanoidRootPart.CFrame = ghost.HumanoidRootPart.CFrame
+        ghost:Destroy() 
+        ghost = nil
+    end
+    
+    if humanoid then
+        -- FIX LỖI KẸT DI CHUYỂN KHI TẮT: Trả lại tự do cho người thật nhận phím
+        humanoid.WalkSpeed = originalSpeed
+        humanoid.PlatformStand = false
+        humanoid:ChangeState(Enum.HumanoidStateType.Running) -- Kích hoạt lại trạng thái chạy bình thường của game
+    end
+    
+    -- Khôi phục hoàn toàn hiển thị nhân vật thật
+    if char then
+        for part, trans in pairs(originalTransparencies) do
+            if part and part.Parent then part.Transparency = trans end
+        end
+    end
+    
+    workspace.CurrentCamera.CameraSubject = humanoid
+end)
