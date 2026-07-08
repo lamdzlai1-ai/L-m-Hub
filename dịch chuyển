@@ -1,0 +1,99 @@
+-- Delta Executor: Menu Tối ưu Mobile (Có viền & Kích thước vừa vặn)
+local CoreGui = game:GetService("CoreGui")
+local UserInputService = game:GetService("UserInputService")
+local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+local LocalPlayer = Players.LocalPlayer
+local FILE_NAME = "Delta_SavePos.json"
+
+if CoreGui:FindFirstChild("MobileSavePos") then CoreGui.MobileSavePos:Destroy() end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "MobileSavePos"
+ScreenGui.Parent = CoreGui
+
+-- 1. Nút ẨN/HIỆN (Toggle)
+local ToggleBtn = Instance.new("TextButton")
+ToggleBtn.Size = UDim2.new(0, 50, 0, 50)
+ToggleBtn.Position = UDim2.new(0, 20, 0, 20)
+ToggleBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+ToggleBtn.Text = "MENU"
+ToggleBtn.TextColor3 = Color3.new(1, 1, 1)
+ToggleBtn.Parent = ScreenGui
+local ToggleStroke = Instance.new("UIStroke", ToggleBtn)
+ToggleStroke.Thickness = 2
+ToggleStroke.Color = Color3.fromRGB(100, 100, 100)
+
+-- 2. Menu chính (To hơn và có viền)
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 170, 0, 100) -- Tăng size khung
+MainFrame.Position = UDim2.new(0.5, -85, 0.4, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+MainFrame.Visible = true
+MainFrame.Parent = ScreenGui
+
+local MainStroke = Instance.new("UIStroke", MainFrame)
+MainStroke.Thickness = 2
+MainStroke.Color = Color3.fromRGB(80, 80, 80) -- Màu viền xám
+
+-- Chức năng kéo thả
+local dragging, dragInput, dragStart, startPos
+MainFrame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = MainFrame.Position
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and input.UserInputType == Enum.UserInputType.Touch then
+        local delta = input.Position - dragStart
+        MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch then dragging = false end
+end)
+
+ToggleBtn.MouseButton1Click:Connect(function()
+    MainFrame.Visible = not MainFrame.Visible
+end)
+
+-- 3. Nút Lưu & Teleport (Tăng size nút để dễ bấm)
+local function createBtn(text, pos, color)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 150, 0, 35) -- Nút to hơn
+    btn.Position = pos
+    btn.BackgroundColor3 = color
+    btn.Text = text
+    btn.TextColor3 = Color3.new(1,1,1)
+    btn.Font = Enum.Font.SourceSansBold
+    btn.Parent = MainFrame
+    local s = Instance.new("UIStroke", btn)
+    s.Thickness = 1.5
+    return btn
+end
+
+local SaveBtn = createBtn("LƯU VỊ TRÍ", UDim2.new(0, 10, 0, 10), Color3.fromRGB(34, 139, 34))
+local TPBtn = createBtn("DỊCH CHUYỂN", UDim2.new(0, 10, 0, 55), Color3.fromRGB(0, 102, 204))
+
+-- Logic
+SaveBtn.MouseButton1Click:Connect(function()
+    local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    if hrp and writefile then
+        writefile(FILE_NAME, HttpService:JSONEncode({x=hrp.Position.X, y=hrp.Position.Y, z=hrp.Position.Z}))
+        SaveBtn.Text = "ĐÃ LƯU!"
+        task.wait(1)
+        SaveBtn.Text = "LƯU VỊ TRÍ"
+    end
+end)
+
+TPBtn.MouseButton1Click:Connect(function()
+    local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    if hrp and isfile and isfile(FILE_NAME) then
+        local pos = HttpService:JSONDecode(readfile(FILE_NAME))
+        hrp.CFrame = CFrame.new(pos.x, pos.y + 1.5, pos.z)
+    end
+end)
