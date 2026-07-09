@@ -1,0 +1,73 @@
+local player = game:GetService("Players").LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local UIS = game:GetService("UserInputService")
+
+-- Xóa cũ nếu có
+if playerGui:FindFirstChild("SpeedMenu") then playerGui:FindFirstChild("SpeedMenu"):Destroy() end
+
+local ScreenGui = Instance.new("ScreenGui", playerGui)
+ScreenGui.Name = "SpeedMenu"
+
+-- Khung chính
+local Frame = Instance.new("Frame", ScreenGui)
+Frame.Size = UDim2.new(0, 160, 0, 100)
+Frame.Position = UDim2.new(0.3, 0, 0.3, 0)
+Frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+Frame.Active = true
+Frame.Draggable = true -- Có thể kéo di chuyển
+
+-- Tiêu đề
+local Title = Instance.new("TextLabel", Frame)
+Title.Size = UDim2.new(1, 0, 0, 30)
+Title.Text = "SPEED: 16"
+Title.TextColor3 = Color3.new(1, 1, 1)
+Title.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+
+-- Slider
+local Slider = Instance.new("Frame", Frame)
+Slider.Size = UDim2.new(0.8, 0, 0, 20)
+Slider.Position = UDim2.new(0.1, 0, 0.5, 0)
+Slider.BackgroundColor3 = Color3.fromRGB(80, 80, 80)
+
+local Button = Instance.new("TextButton", Slider)
+Button.Size = UDim2.new(0.2, 0, 1, 0)
+Button.BackgroundColor3 = Color3.fromRGB(0, 150, 255)
+Button.Text = ""
+
+-- Logic tốc độ
+local dragging = false
+Button.MouseButton1Down:Connect(function() dragging = true end)
+UIS.InputEnded:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragging = false end end)
+
+UIS.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local relativeX = math.clamp((input.Position.X - Slider.AbsolutePosition.X) / Slider.AbsoluteSize.X, 0, 1)
+        Button.Position = UDim2.new(relativeX - 0.1, 0, 0, 0)
+        local speed = math.floor(relativeX * 100)
+        Title.Text = "SPEED: " .. speed
+        local hum = player.Character and player.Character:FindFirstChild("Humanoid")
+        if hum then hum.WalkSpeed = speed end
+    end
+end)
+
+-- Nút Ẩn/Hiện trên màn hình
+local ToggleBtn = Instance.new("TextButton", ScreenGui)
+ToggleBtn.Size = UDim2.new(0, 80, 0, 30)
+ToggleBtn.Position = UDim2.new(0, 10, 0.8, 0)
+ToggleBtn.Text = "ẨN/HIỆN (P)"
+ToggleBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+ToggleBtn.TextColor3 = Color3.new(1, 1, 1)
+
+local function ToggleMenu()
+    Frame.Visible = not Frame.Visible
+end
+
+ToggleBtn.MouseButton1Click:Connect(ToggleMenu)
+
+-- Phím tắt cho điện thoại (Keyboard support nếu dùng bàn phím rời) 
+-- Hoặc bạn có thể dùng phím "P" nếu có hỗ trợ.
+UIS.InputBegan:Connect(function(input, gameProcessed)
+    if not gameProcessed and input.KeyCode == Enum.KeyCode.P then
+        ToggleMenu()
+    end
+end)
